@@ -8,6 +8,9 @@ on:
   schedule:
     - cron: "41 6 * * *" # 03:41 em Brasília
   workflow_dispatch:
+  pull_request:
+    branches: [main]
+    paths: [".github/workflows/modelos.yml"]
 
 permissions:
   contents: read
@@ -49,14 +52,14 @@ jobs:
           uv pip install --python "$PY" --require-hashes -r "dist/requisitos-${{ matrix.plataforma }}-processador.txt"
           uv pip install --python "$PY" --no-deps .
       - name: Baixar os modelos conferindo o hash
-        run: "$PY" ferramentas/baixar_modelos.py dist/baixar.json modelos
+        run: '"$PY" ferramentas/baixar_modelos.py dist/baixar.json modelos'
       - name: Medir
         run: |
           for n in 1 2 4; do
             "$PY" -m alice_busca medir --onde processador --nucleos $n \
               --embedding modelos/Qwen3-Embedding-0.6B --rerank modelos/bge-reranker-v2-m3 | tee -a medicao.jsonl
           done
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: medicao-${{ matrix.plataforma }}
           path: medicao.jsonl
