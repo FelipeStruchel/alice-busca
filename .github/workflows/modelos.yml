@@ -1,0 +1,62 @@
+name: Modelos de verdade no processador
+
+# Instala a peça como a Alice instala (lock com hash, modelos na revisão fixa) e mede uma busca no processador
+# com 1, 2 e 4 núcleos. Os runners não têm placa, então é o caso mais lento: um segundo ponto de medida para os
+# limiares de "Não recomendado para este computador".
+
+on:
+  schedule:
+    - cron: "41 6 * * *" # 03:41 em Brasília
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  medir:
+    name: medir no processador (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            plataforma: linux-x64
+          - os: windows-latest
+            plataforma: win-x64
+          - os: macos-latest
+            plataforma: darwin-arm64
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: uv
+        run: python -m pip install uv==0.14.0
+      - name: Locks e modelos fixados
+        run: |
+          python ferramentas/travar.py dist
+          python ferramentas/fixar_modelos.py > dist/baixar.json
+      - name: Ambiente da peça, como a Alice faz
+        run: |
+          uv venv --python 3.13 peca
+          PY=peca/bin/python; [ -x "$PY" ] || PY=peca/Scripts/python.exe
+          echo "PY=$PY" >> "$GITHUB_ENV"
+          uv pip install --python "$PY" --require-hashes -r "dist/requisitos-${{ matrix.plataforma }}-processador.txt"
+          uv pip install --python "$PY" --no-deps .
+      - name: Baixar os modelos conferindo o hash
+        run: "$PY" ferramentas/baixar_modelos.py dist/baixar.json modelos
+      - name: Medir
+        run: |
+          for n in 1 2 4; do
+            "$PY" -m alice_busca medir --onde processador --nucleos $n \
+              --embedding modelos/Qwen3-Embedding-0.6B --rerank modelos/bge-reranker-v2-m3 | tee -a medicao.jsonl
+          done
+      - uses: actions/upload-artifact@v4
+        with:
+          name: medicao-${{ matrix.plataforma }}
+          path: medicao.jsonl

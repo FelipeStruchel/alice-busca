@@ -1,0 +1,59 @@
+name: Testes
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testes-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  pytest:
+    name: pytest (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: Instalar
+        run: python -m pip install -e ".[dev]"
+      - name: Lint
+        run: |
+          ruff check .
+          ruff format --check .
+      - name: Testes (motor falso, sem baixar modelo)
+        run: python -m pytest -q
+
+  locks:
+    name: locks com hash (todas as plataformas)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: "3.13"
+      - name: uv
+        run: python -m pip install uv==0.14.0
+      - name: Travar
+        run: python ferramentas/travar.py dist
+      - name: Os locks trazem o torch certo
+        run: |
+          grep '^torch==' dist/requisitos-*.txt
+          grep -q '^torch==2.16.0+cpu' dist/requisitos-linux-x64-processador.txt
+          grep -q '^torch==2.16.0+cu' dist/requisitos-win-x64-placa.txt
+          for f in dist/requisitos-*.txt; do grep -q -- '--hash=sha256:' "$f"; done
+          ls -l dist
