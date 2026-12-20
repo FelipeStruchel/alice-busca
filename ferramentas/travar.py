@@ -17,6 +17,7 @@ Voyage vem marcada.
 from __future__ import annotations
 
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -25,6 +26,8 @@ from pathlib import Path
 RAIZ = Path(__file__).resolve().parents[1]
 CPU = "https://download.pytorch.org/whl/cpu"
 CUDA = "https://download.pytorch.org/whl/cu130"  # placas RTX 50 (Blackwell) pedem CUDA 12.8 ou mais novo
+# O rótulo do build no índice do PyTorch: o lock pede o torch com ele, para nunca cair no do PyPI.
+ROTULO = {CPU: "cpu", CUDA: "cu130"}
 
 # plataforma da Alice -> (plataforma do uv, {variante: índice extra do torch ou None})
 ALVOS = {
@@ -42,8 +45,14 @@ def main() -> int:
     for plat, (alvo, variantes) in ALVOS.items():
         for variante, indice in variantes.items():
             arq = saida / f"requisitos-{plat}-{variante}.txt"
+            entrada = RAIZ / "requisitos" / "modelos.in"
+            if indice:
+                texto = entrada.read_text(encoding="utf-8")
+                versao = re.search(r"^torch==([\d.]+)$", texto, re.M).group(1)
+                entrada = saida / f"modelos-{ROTULO[indice]}.in"
+                entrada.write_text(texto.replace(f"torch=={versao}", f"torch=={versao}+{ROTULO[indice]}"), "utf-8")
             cmd = [
-                uv, "pip", "compile", str(RAIZ / "requisitos" / "modelos.in"), "--generate-hashes",
+                uv, "pip", "compile", str(entrada), "--generate-hashes",
                 "--python-version", "3.13", "--python-platform", alvo, "--no-header", "--quiet", "-o", str(arq),
             ]  # fmt: skip
             if indice:

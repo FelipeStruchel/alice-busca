@@ -52,6 +52,7 @@ jobs:
         run: python ferramentas/travar.py dist
       - name: Os locks trazem o torch certo
         run: |
+          grep '^torch==' dist/requisitos-*.txt
           grep -q '^torch==2.16.0+cpu' dist/requisitos-linux-x64-processador.txt
           grep -q '^torch==2.16.0+cu' dist/requisitos-win-x64-placa.txt
           for f in dist/requisitos-*.txt; do grep -q -- '--hash=sha256:' "$f"; done
