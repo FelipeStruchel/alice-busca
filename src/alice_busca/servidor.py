@@ -17,6 +17,7 @@ from __future__ import annotations
 import hmac
 import json
 import logging
+import socketserver
 import threading
 import time
 from dataclasses import dataclass
@@ -163,5 +164,15 @@ def _handler(peca: Peca) -> type[BaseHTTPRequestHandler]:
     return H
 
 
+class _Servidor(ThreadingHTTPServer):
+    daemon_threads = True
+
+    def server_bind(self) -> None:
+        # O HTTPServer pergunta o nome da máquina (getfqdn) ao abrir a porta; no Mac isso pode levar dezenas de
+        # segundos. A peça só escuta em 127.0.0.1, então o nome não serve para nada.
+        socketserver.TCPServer.server_bind(self)
+        self.server_name, self.server_port = "127.0.0.1", self.server_address[1]
+
+
 def servir(peca: Peca, porta: int) -> ThreadingHTTPServer:
-    return ThreadingHTTPServer(("127.0.0.1", porta), _handler(peca))
+    return _Servidor(("127.0.0.1", porta), _handler(peca))
