@@ -1,0 +1,5 @@
+# O que a peça precisa para rodar os modelos. Os locks por sistema e variante, com hash, saem daqui pelo
+# ferramentas/travar.py (no CI de release, que alcança o índice do PyTorch).
+torch==2.16.0
+transformers==5.27.1
+safetensors==0.8.0
