@@ -65,8 +65,10 @@ def compilar(uv: str, plat: str, alvo: str, variante: str, rotulo: str | None, a
         "--python-version", "3.13", "--python-platform", alvo, "--no-header", "--quiet", "-o", str(arq),
     ]  # fmt: skip
     if rotulo:
-        # O torch vem só do índice do PyTorch; o resto, do PyPI.
+        # O torch vem só do índice do PyTorch; o resto, do PyPI. O lock leva os dois endereços
+        # (--emit-index-url), porque quem instala (a Alice) só tem o lock.
         cmd += [
+            "--emit-index-url",
             "--index",
             f"pytorch=https://download.pytorch.org/whl/{rotulo}",
             "--index-strategy",
