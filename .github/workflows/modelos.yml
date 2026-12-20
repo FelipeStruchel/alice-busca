@@ -49,7 +49,7 @@ jobs:
           uv venv --python 3.13 peca
           PY=peca/bin/python; [ -x "$PY" ] || PY=peca/Scripts/python.exe
           echo "PY=$PY" >> "$GITHUB_ENV"
-          uv pip install --python "$PY" --require-hashes -r "dist/requisitos-${{ matrix.plataforma }}-processador.txt"
+          uv pip install --python "$PY" --require-hashes --index-strategy unsafe-best-match -r "dist/requisitos-${{ matrix.plataforma }}-processador.txt"
           uv pip install --python "$PY" --no-deps .
       - name: Baixar os modelos conferindo o hash
         run: '"$PY" ferramentas/baixar_modelos.py dist/baixar.json modelos'
