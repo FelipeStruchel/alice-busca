@@ -31,7 +31,7 @@ sha256 (`ferramentas/fixar_modelos.py`).
 | --- | --- |
 | Placa NVIDIA | CUDA, meia precisão, sem limite no rerank. |
 | Chip da Apple (M1 em diante) | MPS, meia precisão. |
-| Processador | Os dois modelos em int8. O rerank recebe só os 15 melhores do vetor, cada trecho cortado em 2000 caracteres, com um teto de 3 s: se o teto estoura, fica a ordem do vetor. |
+| Processador | Os dois modelos na precisão mais rápida para o processador: bf16 onde ele faz bf16 direto (AMX ou AVX-512 BF16), fp32 no ARM e int8 no resto (`--precisao` força uma). O rerank recebe só os 15 melhores do vetor, cada trecho cortado em 2000 caracteres, com um teto de 3 s: se o teto estoura, fica a ordem do vetor. |
 
 `--onde auto` (o padrão) escolhe sozinho; `placa` e `processador` forçam. O Mac Intel não tem PyTorch novo, então
 lá a Alice oferece a Voyage no lugar.

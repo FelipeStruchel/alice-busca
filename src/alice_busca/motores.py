@@ -92,9 +92,19 @@ def dispositivo(onde: str = "auto") -> str:
     return "cpu"
 
 
+def _arm() -> bool:
+    import platform
+
+    return platform.machine().lower() in ("arm64", "aarch64")
+
+
 def _quantizar(modelo):  # noqa: ANN001, ANN202
     import torch
 
+    # No ARM o torch escolhe o oneDNN para int8, que no Mac do GitHub deixou o rerank 10 vezes mais lento que o
+    # fp32; o QNNPACK é o motor de int8 feito para ARM.
+    if _arm() and "qnnpack" in torch.backends.quantized.supported_engines:
+        torch.backends.quantized.engine = "qnnpack"
     try:
         return torch.ao.quantization.quantize_dynamic(modelo, {torch.nn.Linear}, dtype=torch.qint8)
     except (AttributeError, RuntimeError) as e:  # PyTorch sem o motor de int8 nesta máquina
@@ -105,11 +115,29 @@ def _quantizar(modelo):  # noqa: ANN001, ANN202
 PRECISOES = ("auto", "int8", "fp32", "bf16")
 
 
+def _bf16_direto() -> bool:
+    """O processador faz contas em bf16 sem converter (AMX ou AVX-512 BF16 nos x86)."""
+    import torch
+
+    cpu = getattr(torch._C, "_cpu", None)
+    nomes = ("_is_amx_tile_supported", "_is_avx512_bf16_supported")
+    return any(bool(getattr(cpu, n, lambda: False)()) for n in nomes)
+
+
 def precisao_no_processador(pedida: str = "auto") -> str:
-    """int8, fp32 ou bf16 para o processador. ``auto`` é a que a medição mostrou ser a mais rápida aqui."""
+    """int8, fp32 ou bf16 para o processador. ``auto``: bf16 onde o processador faz bf16 direto, int8 no resto.
+
+    Medido no GitHub (rerank de 15 trechos, 4 núcleos): no Linux com bf16 direto, bf16 1,0 s, int8 1,3 s e fp32
+    3,5 s; no Windows sem bf16 direto, int8 2,5 s, bf16 4,1 s e fp32 7,8 s; no Mac com chip da Apple (que normalmente
+    usa o próprio chip, não o processador), fp32 6,0 s, bf16 31,6 s e int8 pelo oneDNN 62,6 s. No ARM fica fp32.
+    """
     if pedida not in PRECISOES:
         raise ValueError(f"precisão desconhecida: {pedida}")
-    return "int8" if pedida == "auto" else pedida
+    if pedida != "auto":
+        return pedida
+    if _arm():
+        return "fp32"
+    return "bf16" if _bf16_direto() else "int8"
 
 
 def _no_processador(modelo, precisao: str):  # noqa: ANN001, ANN202
@@ -135,7 +163,10 @@ def sobre_o_torch() -> dict:
         "mkl": torch.backends.mkl.is_available(),
         "mkldnn": torch.backends.mkldnn.is_available(),
         "openmp": "OpenMP" in torch.__config__.parallel_info(),
-        "blas": next((linha.strip() for linha in cfg.splitlines() if "BLAS_INFO" in linha), ""),
+        "blas": (re.search(r"BLAS_INFO=(\w+)", cfg) or [None, ""])[1],
+        "capacidade": torch.backends.cpu.get_cpu_capability(),
+        "bf16_direto": _bf16_direto(),
+        "auto": precisao_no_processador("auto"),
     }
 
 
