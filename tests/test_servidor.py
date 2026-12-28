@@ -87,3 +87,20 @@ def test_consulta_leva_a_instrucao():
     m.embed = lambda t: vistos.extend(t) or [[0.0]] * len(t)
     Peca(m, TOKEN).embed({"textos": ["oi"], "tipo": "consulta", "instrucao": "Ache"})
     assert vistos == ["Instruct: Ache\nQuery:oi"]
+
+
+def test_precisao_no_processador(monkeypatch):
+    from alice_busca import motores
+
+    monkeypatch.setattr(motores, "_arm", lambda: False)
+    monkeypatch.setattr(motores, "_bf16_direto", lambda: True)
+    assert motores.precisao_no_processador() == "bf16"
+    monkeypatch.setattr(motores, "_bf16_direto", lambda: False)
+    assert motores.precisao_no_processador() == "int8"
+    monkeypatch.setattr(motores, "_arm", lambda: True)
+    assert motores.precisao_no_processador() == "fp32"
+    assert motores.precisao_no_processador("int8") == "int8"
+    import pytest
+
+    with pytest.raises(ValueError):
+        motores.precisao_no_processador("fp8")
