@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
   pull_request:
     branches: [main]
-    paths: [".github/workflows/modelos.yml", "ferramentas/**", "requisitos/**"]
+    paths: [".github/workflows/modelos.yml", "ferramentas/**", "requisitos/**", "src/**"]
 
 permissions:
   contents: read
@@ -55,9 +55,14 @@ jobs:
         run: '"$PY" ferramentas/baixar_modelos.py dist/baixar.json modelos'
       - name: Medir
         run: |
-          for n in 1 2 4; do
-            "$PY" -m alice_busca medir --onde processador --nucleos $n \
-              --embedding modelos/Qwen3-Embedding-0.6B --rerank modelos/bge-reranker-v2-m3 | tee -a medicao.jsonl
+          M="--onde processador --embedding modelos/Qwen3-Embedding-0.6B --rerank modelos/bge-reranker-v2-m3"
+          # as três precisões com todos os núcleos do runner, para escolher a mais rápida de cada sistema
+          for p in int8 fp32 bf16; do
+            "$PY" -m alice_busca medir $M --precisao $p --nucleos 4 --candidatos 0,15,40 | tee -a medicao.jsonl
+          done
+          # e a de hoje com menos núcleos, para os limiares
+          for n in 1 2; do
+            "$PY" -m alice_busca medir $M --precisao int8 --nucleos $n --candidatos 0,15 | tee -a medicao.jsonl
           done
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

@@ -102,6 +102,43 @@ def _quantizar(modelo):  # noqa: ANN001, ANN202
         return modelo
 
 
+PRECISOES = ("auto", "int8", "fp32", "bf16")
+
+
+def precisao_no_processador(pedida: str = "auto") -> str:
+    """int8, fp32 ou bf16 para o processador. ``auto`` é a que a medição mostrou ser a mais rápida aqui."""
+    if pedida not in PRECISOES:
+        raise ValueError(f"precisão desconhecida: {pedida}")
+    return "int8" if pedida == "auto" else pedida
+
+
+def _no_processador(modelo, precisao: str):  # noqa: ANN001, ANN202
+    import torch
+
+    if precisao == "int8":
+        return _quantizar(modelo)
+    if precisao == "bf16":
+        return modelo.to(torch.bfloat16)
+    return modelo
+
+
+def sobre_o_torch() -> dict:
+    """O que explica o tempo no processador: versão, motor de int8, núcleos usados e bibliotecas de conta."""
+    import torch
+
+    cfg = torch.__config__.show()
+    return {
+        "torch": torch.__version__,
+        "motor_int8": torch.backends.quantized.engine,
+        "motores_int8": list(torch.backends.quantized.supported_engines),
+        "nucleos_torch": torch.get_num_threads(),
+        "mkl": torch.backends.mkl.is_available(),
+        "mkldnn": torch.backends.mkldnn.is_available(),
+        "openmp": "OpenMP" in torch.__config__.parallel_info(),
+        "blas": next((linha.strip() for linha in cfg.splitlines() if "BLAS_INFO" in linha), ""),
+    }
+
+
 class MotorTransformers:
     def __init__(
         self,
@@ -111,6 +148,7 @@ class MotorTransformers:
         onde: str = "auto",
         nucleos: int | None = None,
         max_tokens_processador: int = 512,
+        precisao: str = "auto",
     ):
         import torch
         from transformers import AutoModel, AutoModelForSequenceClassification, AutoTokenizer
@@ -123,17 +161,18 @@ class MotorTransformers:
         meia = self.dev in ("cuda", "mps")
         tipo = torch.float16 if meia else torch.float32
         self.max_tokens = 8192 if meia else max_tokens_processador
+        self.precisao = "fp16" if meia else precisao_no_processador(precisao)
         self.modelo = Path(pasta_embed).name
         self.tok_embed = AutoTokenizer.from_pretrained(pasta_embed, padding_side="left", local_files_only=True)
         m = AutoModel.from_pretrained(pasta_embed, dtype=tipo, local_files_only=True).eval()
-        self.m_embed = m.to(self.dev) if meia else _quantizar(m)
+        self.m_embed = m.to(self.dev) if meia else _no_processador(m, self.precisao)
         self.tok_rerank = self.m_rerank = None
         if pasta_rerank is not None:
             self.tok_rerank = AutoTokenizer.from_pretrained(pasta_rerank, local_files_only=True)
             r = AutoModelForSequenceClassification.from_pretrained(
                 pasta_rerank, dtype=tipo, local_files_only=True
             ).eval()
-            self.m_rerank = r.to(self.dev) if meia else _quantizar(r)
+            self.m_rerank = r.to(self.dev) if meia else _no_processador(r, self.precisao)
 
     def embed(self, textos: list[str]) -> list[list[float]]:
         torch = self.torch

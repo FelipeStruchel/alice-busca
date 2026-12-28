@@ -27,7 +27,7 @@ def _motor(a: argparse.Namespace) -> Motor:
 
     if not a.embedding:
         sys.exit("falta --embedding (a pasta do modelo de embedding)")
-    return MotorTransformers(a.embedding, a.rerank, onde=a.onde, nucleos=a.nucleos)
+    return MotorTransformers(a.embedding, a.rerank, onde=a.onde, nucleos=a.nucleos, precisao=a.precisao)
 
 
 def _comum(ap: argparse.ArgumentParser) -> None:
@@ -36,6 +36,9 @@ def _comum(ap: argparse.ArgumentParser) -> None:
     ap.add_argument("--onde", default="auto", choices=["auto", "placa", "processador"])
     ap.add_argument("--nucleos", type=int, help="quantos núcleos do processador usar")
     ap.add_argument("--motor", default="transformers", choices=["transformers", "falso"])
+    ap.add_argument(
+        "--precisao", default="auto", choices=["auto", "int8", "fp32", "bf16"], help="no processador (auto: a medida)"
+    )
 
 
 def medir(a: argparse.Namespace) -> int:
@@ -50,7 +53,17 @@ def medir(a: argparse.Namespace) -> int:
     )
     motor.embed(["aquecer"])
     motor.rerank("aquecer", [trecho])
-    saida: dict = {"onde": motor.onde, "nucleos": a.nucleos, "carregar_s": round(carga, 2), "rerank": {}}
+    saida: dict = {
+        "onde": motor.onde,
+        "precisao": getattr(motor, "precisao", "falso"),
+        "nucleos": a.nucleos,
+        "carregar_s": round(carga, 2),
+        "rerank": {},
+    }
+    if a.motor != "falso":
+        from .motores import sobre_o_torch
+
+        saida["torch"] = sobre_o_torch()
     t = time.perf_counter()
     for _ in range(3):
         motor.embed([pergunta])
